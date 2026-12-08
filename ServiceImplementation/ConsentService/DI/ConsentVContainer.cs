@@ -15,9 +15,10 @@ namespace ThirdPartyService.ServiceImplementation.ConsentService.DI
             builder.Register<ConsentAppIdProvider>(Lifetime.Singleton).As<IConsentAppIdProvider>();
             builder.Register<AndroidUmpBridge>(Lifetime.Singleton).As<IConsentBridge>();
             builder.Register<AndroidGppCcpaConsentReader>(Lifetime.Singleton).As<ICcpaConsentReader>();
+            builder.Register<AndroidTcfGdprConsentReader>(Lifetime.Singleton).As<IGdprConsentReader>();
             builder.Register<ConsentService>(Lifetime.Singleton).AsSelf().As<IConsentService>();
             #else
-            builder.Register<DummyConsentService>(Lifetime.Singleton).As<IConsentService>().As<ICcpaConsentReader>();
+            builder.Register<DummyConsentService>(Lifetime.Singleton).As<IConsentService>().As<ICcpaConsentReader>().As<IGdprConsentReader>();
             #endif
         }
     }

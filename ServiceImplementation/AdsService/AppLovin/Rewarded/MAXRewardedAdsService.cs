@@ -30,10 +30,19 @@ namespace ThirdPartyService.ServiceImplementation.AdsService.AppLovin.Rewarded
         private readonly int[]             maxDelay      = { 2, 4, 8 };
         private          bool              isReloadingAd = false;
         private readonly string            AD_FLATFORM   = "MAX";
+        private          bool              isInitialized;
+
+        private string AdUnitId => this.applovinBlueprintService.GetBlueprint().Current.rewardedAdUnitId;
 
         public int GetPriority() => this.applovinBlueprintService.GetBlueprint().priorityRewardedAds;
         public void Initialize()
         {
+            if (this.isInitialized) return;
+            if (string.IsNullOrEmpty(this.AdUnitId))
+            {
+                UnityEngine.Debug.LogWarning("[MAX] No rewarded ad unit id in APPLOVINSetting for this platform.");
+                return;
+            }
             MaxSdkCallbacks.Rewarded.OnAdLoadedEvent         += this.OnAdLoadedEvent;
             MaxSdkCallbacks.Rewarded.OnAdLoadFailedEvent     += this.OnAdLoadFailedEvent;
             MaxSdkCallbacks.Rewarded.OnAdDisplayedEvent      += this.OnAdDisplayedEvent;
@@ -43,6 +52,7 @@ namespace ThirdPartyService.ServiceImplementation.AdsService.AppLovin.Rewarded
             MaxSdkCallbacks.Rewarded.OnAdReceivedRewardEvent += this.OnAdReceivedRewardEvent;
             MaxSdkCallbacks.Rewarded.OnAdRevenuePaidEvent    += this.OnAdRevenuePaidEvent;
 
+            this.isInitialized = true;
             this.LoadRewardedAd();
         }
 
@@ -52,7 +62,7 @@ namespace ThirdPartyService.ServiceImplementation.AdsService.AppLovin.Rewarded
             {
                 this.countReloadVideo = 0;
                 this.onAdComplete     = onAdComplete;
-                MaxSdk.ShowRewardedAd(this.applovinBlueprintService.GetBlueprint().rewardedAdUnitId, where);
+                MaxSdk.ShowRewardedAd(this.AdUnitId, where);
                 this.signalBus.Fire<OnRewardedShowSignal>(new(this.AD_FLATFORM, where));
                 return;
             }
@@ -61,8 +71,9 @@ namespace ThirdPartyService.ServiceImplementation.AdsService.AppLovin.Rewarded
 
         public bool IsAdReady()
         {
-            if (MaxSdk.IsRewardedAdReady(this.applovinBlueprintService.GetBlueprint().rewardedAdUnitId)) return true;
-            if (this.countReloadVideo < 3 && !this.isReloadingAd)
+            if (MaxSdk.IsRewardedAdReady(this.AdUnitId)) return true;
+            // No load before Setup has started the SDK, which happens only after consent.
+            if (this.isInitialized && this.countReloadVideo < 3 && !this.isReloadingAd)
             {
                 this.LoadRewardedAd();
                 this.isReloadingAd = true;
@@ -77,7 +88,7 @@ namespace ThirdPartyService.ServiceImplementation.AdsService.AppLovin.Rewarded
 
         private void LoadRewardedAd()
         {
-            MaxSdk.LoadRewardedAd(this.applovinBlueprintService.GetBlueprint().rewardedAdUnitId);
+            MaxSdk.LoadRewardedAd(this.AdUnitId);
         }
 
         #region Callbacks

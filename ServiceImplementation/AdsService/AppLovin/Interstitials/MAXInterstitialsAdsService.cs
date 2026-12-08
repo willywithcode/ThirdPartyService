@@ -32,12 +32,20 @@ namespace ThirdPartyService.ServiceImplementation.AdsService.AppLovin.Interstiti
         private UnityAction onAdFailedToShow;
         private bool        isInitialized;
 
+        private string AdUnitId => this.applovinBlueprintService.GetBlueprint().Current.interstitialAdUnitId;
+
         public int GetPriority()
         {
             return this.applovinBlueprintService.GetBlueprint().priorityInterstitialsAds;
         }
         public void Initialize()
         {
+            if (this.isInitialized) return;
+            if (string.IsNullOrEmpty(this.AdUnitId))
+            {
+                UnityEngine.Debug.LogWarning("[MAX] No interstitial ad unit id in APPLOVINSetting for this platform.");
+                return;
+            }
             MaxSdkCallbacks.Interstitial.OnAdLoadedEvent        += this.OnAdLoadedEvent;
             MaxSdkCallbacks.Interstitial.OnAdLoadFailedEvent    += this.OnAdLoadFailedEvent;
             MaxSdkCallbacks.Interstitial.OnAdDisplayedEvent     += this.OnAdDisplayedEvent;
@@ -61,26 +69,27 @@ namespace ThirdPartyService.ServiceImplementation.AdsService.AppLovin.Interstiti
             this.onAdFailedToShow = onAdFailedToShow;
             if (this.IsInterstitialReady())
             {
-                MaxSdk.ShowInterstitial(this.applovinBlueprintService.GetBlueprint().interstitialAdUnitId, where);
+                MaxSdk.ShowInterstitial(this.AdUnitId, where);
                 this.signalBus.Fire<OnInterstitialShowSignal>(new(this.AD_FLATFORM, where));
             } else
             {
                 this.onAdFailedToShow?.Invoke();
                 this.onAdFailedToShow = null;
-                this.Load();
+                // No load before Setup has started the SDK, which happens only after consent.
+                if (this.isInitialized) this.Load();
             }
         }
 
         public bool IsInterstitialReady()
         {
-            return MaxSdk.IsInterstitialReady(this.applovinBlueprintService.GetBlueprint().interstitialAdUnitId);
+            return MaxSdk.IsInterstitialReady(this.AdUnitId);
         }
 
         #region Callbacks
 
         private void Load()
         {
-            MaxSdk.LoadInterstitial(this.applovinBlueprintService.GetBlueprint().interstitialAdUnitId);
+            MaxSdk.LoadInterstitial(this.AdUnitId);
         }
 
         private void OnAdRevenuePaidEvent(string adUnitId, MaxSdkBase.AdInfo adInfo)
