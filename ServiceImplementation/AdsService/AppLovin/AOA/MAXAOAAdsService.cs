@@ -39,20 +39,20 @@ namespace ThirdPartyService.ServiceImplementation.AdsService.AppLovin.AOA
 
         private void OnAppDissmissedEvent(string arg1, MaxSdkBase.AdInfo arg2)
         {
-            MaxSdk.LoadAppOpenAd(this.applovinBlueprintService.GetBlueprint().aoaAdUnitId);
+            MaxSdk.LoadAppOpenAd(this.applovinBlueprintService.GetBlueprint().Current.aoaAdUnitId);
             this.isShown = false;
             this.signalBus.Fire<OnAOAAdHiddenEventSignal>(new(this.AD_FLATFORM, arg2.Placement));
         }
 
         public void ShowAd()
         {
-            if (MaxSdk.IsAppOpenAdReady(this.applovinBlueprintService.GetBlueprint().aoaAdUnitId))
+            if (MaxSdk.IsAppOpenAdReady(this.applovinBlueprintService.GetBlueprint().Current.aoaAdUnitId))
             {
-                MaxSdk.ShowAppOpenAd(this.applovinBlueprintService.GetBlueprint().aoaAdUnitId);
+                MaxSdk.ShowAppOpenAd(this.applovinBlueprintService.GetBlueprint().Current.aoaAdUnitId);
                 this.signalBus.Fire<OnAOAShowSignal>(new(this.AD_FLATFORM, ""));
             }
             else
-                MaxSdk.LoadAppOpenAd(this.applovinBlueprintService.GetBlueprint().aoaAdUnitId);
+                MaxSdk.LoadAppOpenAd(this.applovinBlueprintService.GetBlueprint().Current.aoaAdUnitId);
         }
 
         public void HideAd() {
@@ -65,7 +65,7 @@ namespace ThirdPartyService.ServiceImplementation.AdsService.AppLovin.AOA
 
         public bool IsReady()
         {
-            return MaxSdk.IsAppOpenAdReady(this.applovinBlueprintService.GetBlueprint().aoaAdUnitId);
+            return MaxSdk.IsAppOpenAdReady(this.applovinBlueprintService.GetBlueprint().Current.aoaAdUnitId);
         }
     }
 }

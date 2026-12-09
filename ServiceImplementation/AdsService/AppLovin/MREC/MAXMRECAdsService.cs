@@ -28,7 +28,7 @@ namespace ThirdPartyService.ServiceImplementation.AdsService.AppLovin.MREC
         public int GetPriority() => this.applovinBlueprintService.GetBlueprint().priorityMRECAds;
         public void Initialize()
         {
-            MaxSdk.CreateMRec(this.applovinBlueprintService.GetBlueprint().mrecAdUnitId, MaxSdkBase.AdViewPosition.Centered);
+            MaxSdk.CreateMRec(this.applovinBlueprintService.GetBlueprint().Current.mrecAdUnitId, MaxSdkBase.AdViewPosition.Centered);
 
             MaxSdkCallbacks.MRec.OnAdLoadedEvent      += this.OnMRecAdLoadedEvent;
             MaxSdkCallbacks.MRec.OnAdLoadFailedEvent  += this.OnMRecAdLoadFailedEvent;
@@ -40,15 +40,15 @@ namespace ThirdPartyService.ServiceImplementation.AdsService.AppLovin.MREC
 
         public void ShowMREC(MRECAdsPosition position)
         {
-            MaxSdk.UpdateBannerPosition(this.applovinBlueprintService.GetBlueprint().mrecAdUnitId, this.ConvertPosition(position));
-            MaxSdk.ShowBanner(this.applovinBlueprintService.GetBlueprint().mrecAdUnitId);
+            MaxSdk.UpdateBannerPosition(this.applovinBlueprintService.GetBlueprint().Current.mrecAdUnitId, this.ConvertPosition(position));
+            MaxSdk.ShowBanner(this.applovinBlueprintService.GetBlueprint().Current.mrecAdUnitId);
             this.isShown = true;
             this.signalBus.Fire<OnShowMRECSignal>(new(this.AD_FLATFORM, ""));
         }
 
         public void HideMREC()
         {
-            MaxSdk.HideBanner(this.applovinBlueprintService.GetBlueprint().mrecAdUnitId);
+            MaxSdk.HideBanner(this.applovinBlueprintService.GetBlueprint().Current.mrecAdUnitId);
             this.isShown = false;
             this.signalBus.Fire<OnHideMRECSignal>(new(this.AD_FLATFORM, ""));
         }

@@ -26,6 +26,14 @@ namespace ThirdPartyService.ServiceImplementation.ConsentService
         bool? ReadOptOut();
     }
 
+    public interface IGdprConsentReader
+    {
+        // Where GDPR applies: the player's consent to IAB TCF purpose 1 (store and access
+        // information on a device). Where it does not apply: true. null when unknown (consent not
+        // gathered this launch, or no GDPR signal), so the ad SDK keeps its own default.
+        bool? ReadHasConsent();
+    }
+
     public interface IConsentUpdates
     {
         event Action PrivacyOptionsCompleted;
@@ -112,12 +120,13 @@ namespace ThirdPartyService.ServiceImplementation.ConsentService
         }
     }
 
-    public sealed class DummyConsentService : IConsentService, ICcpaConsentReader
+    public sealed class DummyConsentService : IConsentService, ICcpaConsentReader, IGdprConsentReader
     {
         public bool IsGathered { get; private set; }
         public bool IsPrivacyOptionsRequired => false;
         public UniTask GatherConsentAsync() { this.IsGathered = true; return UniTask.CompletedTask; }
         public UniTask ShowPrivacyOptionsAsync() => UniTask.CompletedTask;
         public bool? ReadOptOut() => null;
+        public bool? ReadHasConsent() => null;
     }
 }

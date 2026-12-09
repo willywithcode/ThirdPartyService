@@ -2,14 +2,13 @@
 namespace ThirdPartyService.ServiceImplementation.AdsService.AppLovin.Banner
 {
     using System;
-    using GameFoundation.Scripts.Addressable;
     using GameFoundation.Scripts.Patterns.SignalBus;
     using ThirdPartyService.ServiceImplementation.AdsService.AppLovin.Blueprints;
     using ThirdPartyService.Core.AdsService.BannerAds;
     using ThirdPartyService.Core.AdsService.Signals;
     using UnityEngine;
 
-    public class MAXBannerAdsService : IBannerAdsService
+    public class MAXBannerAdsService : IBannerAdsService, IBannerLoadState
     {
         private readonly APPLOVINBlueprintService applovinBlueprintService;
         private readonly SignalBus                signalBus;
@@ -23,16 +22,31 @@ namespace ThirdPartyService.ServiceImplementation.AdsService.AppLovin.Banner
             this.signalBus                = signalBus;
         }
 
-        private          bool   isShown;
-        private readonly string AD_FLATFORM = "MAX";
+        private readonly MaxBannerVisibility visibility = new();
+        private          bool                isCreated;
+        private readonly string              AD_FLATFORM = "MAX";
+
+        public event Action BannerLoadStateChanged;
+
+        private string AdUnitId => this.applovinBlueprintService.GetBlueprint().Current.bannerAdUnitId;
 
         public int GetPriority() => this.applovinBlueprintService.GetBlueprint().priorityBannerAds;
+
+        // Called by Setup once the SDK is initialized. MAX starts loading when the banner is created
+        // and refreshes it by itself; the banner stays hidden until ShowBanner.
         public void Initialize()
         {
-            var adViewConfiguration = new MaxSdkBase.AdViewConfiguration(ConvertPosition(this.applovinBlueprintService.GetBlueprint().bannerPosition));
-            MaxSdk.CreateBanner(this.applovinBlueprintService.GetBlueprint().bannerAdUnitId, adViewConfiguration);
+            if (this.isCreated) return;
+            if (string.IsNullOrEmpty(this.AdUnitId))
+            {
+                Debug.LogWarning("[MAX] No banner ad unit id in APPLOVINSetting for this platform.");
+                return;
+            }
 
-            MaxSdk.SetBannerBackgroundColor(this.applovinBlueprintService.GetBlueprint().bannerAdUnitId, Color.white);
+            var adViewConfiguration = new MaxSdkBase.AdViewConfiguration(ConvertPosition(this.applovinBlueprintService.GetBlueprint().bannerPosition));
+            MaxSdk.CreateBanner(this.AdUnitId, adViewConfiguration);
+
+            MaxSdk.SetBannerBackgroundColor(this.AdUnitId, Color.white);
 
             MaxSdkCallbacks.Banner.OnAdLoadedEvent      += this.OnBannerAdLoadedEvent;
             MaxSdkCallbacks.Banner.OnAdLoadFailedEvent  += this.OnBannerAdLoadFailedEvent;
@@ -40,39 +54,51 @@ namespace ThirdPartyService.ServiceImplementation.AdsService.AppLovin.Banner
             MaxSdkCallbacks.Banner.OnAdRevenuePaidEvent += this.OnBannerAdRevenuePaidEvent;
             MaxSdkCallbacks.Banner.OnAdExpandedEvent    += this.OnBannerAdExpandedEvent;
             MaxSdkCallbacks.Banner.OnAdCollapsedEvent   += this.OnBannerAdCollapsedEvent;
+            this.isCreated = true;
         }
 
+        // The AdsService aggregator shows the banner only once IsBannerLoaded is true, so the ad object
+        // exists here; a show without one is only remembered.
         public void ShowBanner(BannerPosition bannerPosition = BannerPosition.BottomCenter)
         {
-            var adViewPosition = this.ConvertPosition(bannerPosition);
-            MaxSdk.UpdateBannerPosition(this.applovinBlueprintService.GetBlueprint().bannerAdUnitId, adViewPosition);
-            MaxSdk.ShowBanner(this.applovinBlueprintService.GetBlueprint().bannerAdUnitId);
-            this.isShown = true;
+            if (this.isCreated)
+            {
+                MaxSdk.UpdateBannerPosition(this.AdUnitId, ConvertPosition(bannerPosition));
+                MaxSdk.ShowBanner(this.AdUnitId);
+            }
             this.signalBus.Fire<OnShowBannerSignal>(new(this.AD_FLATFORM, ""));
+            this.Announce(this.visibility.SetShown(true));
         }
 
         public void HideBanner()
         {
-            MaxSdk.HideBanner(this.applovinBlueprintService.GetBlueprint().bannerAdUnitId);
-            this.isShown = false;
+            if (this.isCreated) MaxSdk.HideBanner(this.AdUnitId);
             this.signalBus.Fire<OnHideBannerSignal>(new(this.AD_FLATFORM, ""));
+            this.Announce(this.visibility.SetShown(false));
         }
 
-        public float GetBannerHeight()
+        // In pixels, like every other banner provider; 0 while the banner is not on screen.
+        public float GetBannerHeight() => this.visibility.Visible ? HeightPixels() : 0f;
+
+        public bool IsInitialized() => this.isCreated;
+
+        public bool IsShown() => this.visibility.Visible;
+
+        // True from the first successful load on: MAX keeps the last ad on screen when a refresh fails.
+        public bool IsBannerLoaded() => this.visibility.Loaded;
+
+        private static float HeightPixels()
         {
-            var   bannerHeight        = MaxSdk.GetBannerLayout(this.applovinBlueprintService.GetBlueprint().bannerAdUnitId).height;
-            float bannerHeightInUnits = bannerHeight / Screen.dpi * 160f;
-            return bannerHeightInUnits;
+            var dp  = MaxSdkUtils.GetAdaptiveBannerHeight();
+            var dpi = Screen.dpi;
+            return dpi > 0f ? dp * dpi / 160f : dp;
         }
 
-        public bool IsInitialized()
+        // MAX has no "banner displayed" callback, so the banner counts as on screen when it is both
+        // loaded and shown. AdsGate moves the gameplay UI on this signal.
+        private void Announce(bool? visible)
         {
-            return MaxSdk.IsInitialized();
-        }
-
-        public bool IsShown()
-        {
-            return this.isShown;
+            if (visible.HasValue) this.signalBus.Fire(new OnBannerVisibilityChangedSignal(visible.Value, visible.Value ? HeightPixels() : 0f));
         }
 
         #region Callbacks
@@ -98,12 +124,15 @@ namespace ThirdPartyService.ServiceImplementation.AdsService.AppLovin.Banner
         }
 
         private void OnBannerAdLoadedEvent(string adUnitId, MaxSdkBase.AdInfo adInfo) {
+            var first = !this.visibility.Loaded;
+            this.Announce(this.visibility.SetLoaded());
             this.signalBus.Fire<OnBannerAdLoadedEventSignal>(new(this.AD_FLATFORM, adInfo.Placement));
+            if (first) this.BannerLoadStateChanged?.Invoke();
         }
 
         #endregion
 
-        private MaxSdkBase.AdViewPosition ConvertPosition(BannerPosition position)
+        private static MaxSdkBase.AdViewPosition ConvertPosition(BannerPosition position)
         {
             return position switch
             {

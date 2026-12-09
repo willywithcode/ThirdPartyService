@@ -7,7 +7,7 @@ A provider is compiled, registered and put into the build only when the game def
 
 | Define | Turns on | Without it |
 |---|---|---|
-| `Admob`, `MAX`, `IronSource`, `LevelPlay` | that ad network's providers | not compiled or registered |
+| `Admob`, `MAX`, `IronSource`, `LevelPlay` | that ad network's providers. `MAX` registers the services under `AdsService/AppLovin` (see "AppLovin MAX" below); `MAX` together with `LevelPlay` or `IronSource` is a compile error | not compiled or registered |
 | `FSN` (Android) | full screen natives (`FsnFullScreenNativeAds`) and the `FsnForUnity.androidlib` module | `UnavailableFullScreenNativeAds`; `FsnGradleStripper` takes the androidlib out of the Gradle project, so no FSN code, resources or `FsnActivity` ship |
 | `UMP` (Android) | the UMP consent flow (`ConsentService`, `AndroidUmpBridge`) and the UMP SDK, added to Gradle by `UmpGradlePostprocessor` unless another plugin already brings it | `DummyConsentService`, and no UMP SDK from this library. A game that declares an AdMob app ID without `UMP` gets a build warning: AdMob needs consent in the EEA and UK |
 | `FIREBASE_ANALYTICS`, `APPSFLYER_ANALYTICS` | those analytics providers | `NullAnalyticsService` when neither is set |
@@ -54,6 +54,53 @@ is gone. After updating:
 4. Build for Android and check the manifest:
    `aapt2 dump xmltree --file AndroidManifest.xml app.apk | grep -A1 APPLICATION_ID` shows one entry
    with this game's ID.
+
+
+## AppLovin MAX
+
+`ServiceImplementation/AdsService/AppLovin/` is the MAX provider: `Setup`, `APPLOVINVContainer`
+and one service per format (`MAXBannerAdsService`, `MAXInterstitialsAdsService`,
+`MAXRewardedAdsService`), calling the MAX SDK directly. `RegisterAPPLOVINAds` registers banner,
+interstitial and rewarded; App Open (`MAXAOAAdsService`) and MREC (`MAXMRECAdsService`) stay in the
+library unregistered. `MAX` together with `LevelPlay` or `IronSource` is a compile error.
+
+- **Start.** `Setup` runs at Start, waits for the consent step, sets the known privacy choices, then
+  calls `MaxSdk.InitializeSdk()`, and initializes the services enabled in `APPLOVINSetting`
+  (`useBannerAds`, `useInterstitialsAds`, `useRewardedAds`) once MAX reports it is initialized. The
+  Editor and development builds always start it; a release build only with
+  `startSdkInReleaseBuilds`. No MAX user id is set. Interstitial and rewarded never load before that.
+- **Privacy.** `SetDoNotSell` from the US-states (GPP) choice, and `SetHasUserConsent` from the TCF
+  answer UMP stores (`TcfGdprConsent`): where GDPR applies, consent to TCF purpose 1; outside it,
+  true; unknown, not set. No vendor is checked. Both are set again after the privacy options form.
+- **Revenue.** Each `OnAdRevenuePaidEvent` becomes an `ad_impression` through `IAdRevenueService`
+  (`ad_platform = AppLovin`, USD). The services' own revenue signals still fire.
+- **Banner.** `MAXBannerAdsService` implements `IBannerLoadState` and fires
+  `OnBannerVisibilityChangedSignal` (height in pixels) once per change, when the banner is both
+  loaded and shown: MAX has no "displayed" callback.
+- **Development.** The Editor and development builds show a "MAX" button that opens the Mediation
+  Debugger.
+- **Tests.** `Tests/EditMode/AppLovin` covers the pure parts (consent-then-init order, privacy,
+  impression mapping, per-platform settings, banner visibility). The services call MAX's static API,
+  so loading and showing are checked on a device.
+
+A game that turns on `MAX`:
+
+1. Imports the AppLovin MAX Unity plugin `.unitypackage` into `Assets/MaxSdk` and installs its
+   network adapters from Integration Manager (each lands in `Assets/MaxSdk/Mediation/<Network>`).
+   Keep one External Dependency Manager in `Assets/ExternalDependencyManager`: skip the plugin's
+   bundled copy if the game already has a newer one. This module references the asmdef
+   `MaxSdk.Scripts`.
+2. Enters the SDK key, and for the Google adapter the AdMob App IDs, in AppLovin > Integration Manager
+   (`Assets/MaxSdk/Resources/AppLovinSettings.asset`).
+3. Creates *Create > ThirdParty > ServiceImplementation > AdsService > AppLovin > APPLOVINSetting*,
+   fills the per-platform ad unit ids (`android`, `ios`), turns on the formats it uses with their
+   priorities, and makes it Addressable at the address `APPLOVINSetting`.
+4. For consent on Android with `UMP`, declares the AdMob App ID in `ConsentSettings` as well (the
+   game has no Google Mobile Ads plugin; see "AdMob app ID" above). MAX's own Terms and Privacy
+   Policy Flow stays off on Android.
+
+Custom SDK networks such as AdSurge need only their native adapter, declared by the game in an EDM
+`Dependencies.xml`.
 
 
 ## Full screen native ads (FSN)
