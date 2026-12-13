@@ -37,7 +37,7 @@ namespace ThirdPartyService.ServiceImplementation.Analytics.Firebase
                 FirebaseDependencies.CheckAndFixAsync().ContinueWithOnMainThread(task =>
                 {
                     var dependencyStatus = task.Result;
-                    if (dependencyStatus == DependencyStatus.Available)
+                    if (dependencyStatus == DependencyStatus.Available && AppCreated())
                     {
                         this.initFirebase = true;
                         Debug.Log("Init firebase");
@@ -49,10 +49,26 @@ namespace ThirdPartyService.ServiceImplementation.Analytics.Firebase
                         this.pendingImpressions.Clear();
                         this.pendingUserProperties.Clear();
                         this.pendingConsent = null;
-                        Debug.LogError($"Could not resolve all Firebase dependencies: {dependencyStatus}");
+                        if (dependencyStatus != DependencyStatus.Available) Debug.LogError($"Could not resolve all Firebase dependencies: {dependencyStatus}");
                     }
                 });
             // }
+        }
+
+        // Dependencies can be available while the app itself cannot be created (no
+        // google-services.json, as in an Editor without the project's config): every call would then
+        // throw, so that counts as a failed init and events are dropped like any other failure.
+        private static bool AppCreated()
+        {
+            try
+            {
+                return FirebaseApp.DefaultInstance != null;
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogWarning($"Firebase Analytics off: the Firebase app could not be created ({e.Message}).");
+                return false;
+            }
         }
 
         public void SendEvent(string eventName, Dictionary<string, string> eventParams) =>
