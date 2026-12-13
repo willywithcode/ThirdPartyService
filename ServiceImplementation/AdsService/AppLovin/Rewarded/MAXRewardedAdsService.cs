@@ -136,13 +136,13 @@ namespace ThirdPartyService.ServiceImplementation.AdsService.AppLovin.Rewarded
             this.retryAttempt++;
             var retryDelay = Math.Pow(2, Math.Min(6, this.retryAttempt));
             UniTask.Delay(TimeSpan.FromSeconds(retryDelay)).ContinueWith(this.LoadRewardedAd);
-            this.signalBus.Fire<OnRewardedAdLoadFailedEventSignal>(new(this.AD_FLATFORM, adErrorInfo.Message));
+            this.signalBus.Fire<OnRewardedAdLoadFailedEventSignal>(new(this.AD_FLATFORM, adErrorInfo.Message, adErrorInfo.LatencyMillis));
         }
 
         private void OnAdLoadedEvent(string adUnitId, MaxSdkBase.AdInfo adInfo)
         {
             this.retryAttempt = 0;
-            this.signalBus.Fire<OnRewardedAdLoadedEventSignal>(new(this.AD_FLATFORM, adInfo.Placement));
+            this.signalBus.Fire<OnRewardedAdLoadedEventSignal>(new(this.AD_FLATFORM, adInfo.Placement, adInfo.LatencyMillis));
         }
 
         #endregion

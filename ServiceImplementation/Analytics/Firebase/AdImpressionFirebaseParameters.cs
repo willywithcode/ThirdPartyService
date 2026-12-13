@@ -16,6 +16,7 @@ namespace ThirdPartyService.ServiceImplementation.Analytics.Firebase
                 ["currency"] = impression.Currency ?? "",
             };
             if (impression.Revenue.HasValue) parameters["value"] = impression.Revenue.Value;
+            if (!string.IsNullOrEmpty(impression.Placement)) parameters["placement"] = impression.Placement;
             return parameters;
         }
     }
