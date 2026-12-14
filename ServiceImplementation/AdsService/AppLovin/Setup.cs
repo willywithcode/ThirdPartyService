@@ -59,8 +59,8 @@ namespace ThirdPartyService.ServiceImplementation.AdsService.AppLovin
             if (consented.HasValue) setHasUserConsent(consented.Value);
         }
 
-        public static AdImpression ToImpression(string format, string adUnitId, string networkName, double revenue) =>
-            new(AdPlatform, networkName, format, adUnitId, revenue, "USD");
+        public static AdImpression ToImpression(string format, string adUnitId, string networkName, double revenue, string placement = null) =>
+            new(AdPlatform, networkName, format, adUnitId, revenue, "USD", string.IsNullOrEmpty(placement) ? null : placement);
 
         private readonly MAXBannerAdsService        bannerAdsService;
         private readonly MAXInterstitialsAdsService interstitialsAdsService;
@@ -148,7 +148,7 @@ namespace ThirdPartyService.ServiceImplementation.AdsService.AppLovin
         private void Impression(string format, string adUnitId, MaxSdkBase.AdInfo info)
         {
             if (info == null) return;
-            this.analytics.SendAdImpression(ToImpression(format, adUnitId, info.NetworkName, info.Revenue));
+            this.analytics.SendAdImpression(ToImpression(format, adUnitId, info.NetworkName, info.Revenue, info.Placement));
         }
 
         public void Dispose()

@@ -8,14 +8,14 @@ namespace ThirdPartyService.ServiceImplementation.Analytics.Firebase
     using ThirdPartyService.Core.Analytics;
     using UnityEngine;
     using VContainer.Unity;
-    public class FirebaseAnalytics : IAnalyticsService, IAdRevenueService, IUserPropertyService, IAnalyticsConsentService, IInitializable
+    public class FirebaseAnalytics : IAnalyticsService, ITypedAnalyticsService, IAdRevenueService, IUserPropertyService, IAnalyticsConsentService, IInitializable
     {
         // Resolving dependencies takes several frames, and events fired in the meantime are real:
         // anything reported at startup would otherwise be dropped every single run. They wait here
         // and go out once Firebase is up.
         private const int MAX_PENDING_EVENTS = 64;
 
-        private readonly List<(string EventName, Dictionary<string, string> EventParams)> pendingEvents = new();
+        private readonly List<(string EventName, Dictionary<string, object> EventParams)> pendingEvents = new();
         private readonly List<AdImpression> pendingImpressions = new();
 
         // A property only ever needs its latest value, so a name set twice before init is kept once
@@ -37,7 +37,7 @@ namespace ThirdPartyService.ServiceImplementation.Analytics.Firebase
                 FirebaseDependencies.CheckAndFixAsync().ContinueWithOnMainThread(task =>
                 {
                     var dependencyStatus = task.Result;
-                    if (dependencyStatus == DependencyStatus.Available)
+                    if (dependencyStatus == DependencyStatus.Available && AppCreated())
                     {
                         this.initFirebase = true;
                         Debug.Log("Init firebase");
@@ -49,13 +49,37 @@ namespace ThirdPartyService.ServiceImplementation.Analytics.Firebase
                         this.pendingImpressions.Clear();
                         this.pendingUserProperties.Clear();
                         this.pendingConsent = null;
-                        Debug.LogError($"Could not resolve all Firebase dependencies: {dependencyStatus}");
+                        if (dependencyStatus != DependencyStatus.Available) Debug.LogError($"Could not resolve all Firebase dependencies: {dependencyStatus}");
                     }
                 });
             // }
         }
 
-        public void SendEvent(string eventName, Dictionary<string, string> eventParams)
+        // Dependencies can be available while the app itself cannot be created (no
+        // google-services.json, as in an Editor without the project's config): every call would then
+        // throw, so that counts as a failed init and events are dropped like any other failure.
+        private static bool AppCreated()
+        {
+            try
+            {
+                return FirebaseApp.DefaultInstance != null;
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogWarning($"Firebase Analytics off: the Firebase app could not be created ({e.Message}).");
+                return false;
+            }
+        }
+
+        public void SendEvent(string eventName, Dictionary<string, string> eventParams) =>
+            this.Send(eventName, AnalyticsParameters.FromStrings(eventParams));
+
+        public void SendEvent(string eventName, IReadOnlyDictionary<string, object> eventParams) =>
+            this.Send(eventName, AnalyticsParameters.NormalizeAll(eventParams));
+
+        // Takes a private, normalised copy: callers are free to reuse or mutate the dictionary they
+        // handed over once SendEvent returns, and a queued one is read later.
+        private void Send(string eventName, Dictionary<string, object> eventParams)
         {
             if (!this.initFirebase)
             {
@@ -126,9 +150,7 @@ namespace ThirdPartyService.ServiceImplementation.Analytics.Firebase
         private static void LogImpression(AdImpression impression) =>
             global::Firebase.Analytics.FirebaseAnalytics.LogEvent("ad_impression", ToFirebaseParameters(impression));
 
-        // Copied, because callers are free to reuse or mutate the dictionary they handed over once
-        // SendEvent returns, and this one is read later.
-        private void QueueEvent(string eventName, Dictionary<string, string> eventParams)
+        private void QueueEvent(string eventName, Dictionary<string, object> eventParams)
         {
             if (this.initFailed) return;
 
@@ -138,7 +160,7 @@ namespace ThirdPartyService.ServiceImplementation.Analytics.Firebase
                 return;
             }
 
-            this.pendingEvents.Add((eventName, new Dictionary<string, string>(eventParams)));
+            this.pendingEvents.Add((eventName, eventParams));
         }
 
         private void FlushPendingEvents()
@@ -162,13 +184,18 @@ namespace ThirdPartyService.ServiceImplementation.Analytics.Firebase
             this.pendingImpressions.Clear();
         }
 
-        private static void LogEvent(string eventName, Dictionary<string, string> eventParams)
+        private static void LogEvent(string eventName, Dictionary<string, object> eventParams)
         {
             var firebaseParams = new Parameter[eventParams.Count];
             var index          = 0;
             foreach (var param in eventParams)
             {
-                firebaseParams[index++] = new(param.Key, param.Value);
+                firebaseParams[index++] = param.Value switch
+                {
+                    long whole    => new Parameter(param.Key, whole),
+                    double amount => new Parameter(param.Key, amount),
+                    _             => new Parameter(param.Key, (string)param.Value),
+                };
             }
             global::Firebase.Analytics.FirebaseAnalytics.LogEvent(eventName, firebaseParams);
         }

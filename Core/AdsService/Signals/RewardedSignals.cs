@@ -5,10 +5,14 @@ namespace ThirdPartyService.Core.AdsService.Signals
         public string AdsPlatform { get; }
         public string PlacementId { get; }
 
-        public OnRewardedAdLoadedEventSignal(string adsPlatform, string placementId)
+        /// <summary>Time the load took, in ms, as the mediation reports it; -1 when unknown.</summary>
+        public long LatencyMillis { get; }
+
+        public OnRewardedAdLoadedEventSignal(string adsPlatform, string placementId, long latencyMillis = -1)
         {
-            this.AdsPlatform = adsPlatform;
-            this.PlacementId = placementId;
+            this.AdsPlatform   = adsPlatform;
+            this.PlacementId   = placementId;
+            this.LatencyMillis = latencyMillis;
         }
     }
 
@@ -17,10 +21,14 @@ namespace ThirdPartyService.Core.AdsService.Signals
         public string AdsPlatform  { get; }
         public string ErrorMessage { get; }
 
-        public OnRewardedAdLoadFailedEventSignal(string adsPlatform, string errorMessage)
+        /// <summary>Time until the load failed, in ms, as the mediation reports it; -1 when unknown.</summary>
+        public long LatencyMillis { get; }
+
+        public OnRewardedAdLoadFailedEventSignal(string adsPlatform, string errorMessage, long latencyMillis = -1)
         {
-            this.AdsPlatform  = adsPlatform;
-            this.ErrorMessage = errorMessage;
+            this.AdsPlatform   = adsPlatform;
+            this.ErrorMessage  = errorMessage;
+            this.LatencyMillis = latencyMillis;
         }
     }
 

@@ -92,6 +92,14 @@ namespace ThirdPartyService.Tests.EditMode.AppLovin
             Assert.That(impression.Revenue, Is.EqualTo(0.0125d));
             Assert.That(impression.Currency, Is.EqualTo("USD"));
         }
+
+        [Test]
+        public void Impression_CarriesThePlacement_WhenMaxReportsOne()
+        {
+            Assert.That(Setup.ToImpression("interstitial", "unit-1", "net", 0.01d, "level_win").Placement, Is.EqualTo("level_win"));
+            Assert.That(Setup.ToImpression("banner", "unit-1", "net", 0.01d, "").Placement, Is.Null);
+            Assert.That(Setup.ToImpression("banner", "unit-1", "net", 0.01d).Placement, Is.Null);
+        }
     }
     #endif
 }

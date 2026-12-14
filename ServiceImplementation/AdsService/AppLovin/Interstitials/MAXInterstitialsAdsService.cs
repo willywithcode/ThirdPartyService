@@ -131,13 +131,13 @@ namespace ThirdPartyService.ServiceImplementation.AdsService.AppLovin.Interstiti
             this.retryAttempt++;
             var retryDelay = Math.Pow(2, Math.Min(6, this.retryAttempt));
             UniTask.Delay(TimeSpan.FromSeconds(retryDelay)).ContinueWith(this.Load);
-            this.signalBus.Fire<OnInterstitialAdLoadFailedEventSignal>(new(this.AD_FLATFORM, adInfo.Message));
+            this.signalBus.Fire<OnInterstitialAdLoadFailedEventSignal>(new(this.AD_FLATFORM, adInfo.Message, adInfo.LatencyMillis));
         }
 
         private void OnAdLoadedEvent(string adUnitId, MaxSdkBase.AdInfo adInfo)
         {
             this.retryAttempt = 0;
-            this.signalBus.Fire<OnInterstitialAdLoadedEventSignal>(new(this.AD_FLATFORM, adInfo.Placement));
+            this.signalBus.Fire<OnInterstitialAdLoadedEventSignal>(new(this.AD_FLATFORM, adInfo.Placement, adInfo.LatencyMillis));
         }
 
         #endregion
