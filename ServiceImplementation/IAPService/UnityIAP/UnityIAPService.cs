@@ -3,6 +3,7 @@ namespace ThirdPartyService.ServiceImplementation.UnityIAP.IAPService
     #if UNITY_PURCHASING
     using System;
     using System.Collections.Generic;
+    using ThirdPartyService.Core.Analytics;
     using ThirdPartyService.Core.IAPService;
     using Unity.Services.Core;
     using Unity.Services.Core.Environments;
@@ -19,6 +20,13 @@ namespace ThirdPartyService.ServiceImplementation.UnityIAP.IAPService
         private Dictionary<string, IAPModel> iapPacks;
         private bool                         isInitialized = false;
         public  bool                         IsInitialized => this.isInitialized;
+
+        private readonly IReadOnlyList<IAnalyticsService> analyticsServices;
+
+        public UnityIAPService(IReadOnlyList<IAnalyticsService> analyticsServices = null)
+        {
+            this.analyticsServices = analyticsServices;
+        }
 
         public async void InitIapServices(Dictionary<string, IAPModel> iapPack, string environment = "production")
         {
@@ -243,6 +251,12 @@ namespace ThirdPartyService.ServiceImplementation.UnityIAP.IAPService
 
         public PurchaseProcessingResult ProcessPurchase(PurchaseEventArgs args)
         {
+            var productId = args.purchasedProduct.definition.id;
+
+            // A null completion handler marks a restore replay, which grants nothing; a real
+            // in-session purchase has a handler and is what we report once its reward is granted.
+            var isInSessionPurchase = this.onPurchaseComplete != null;
+
             if (this.onPurchaseComplete == null)
             {
                 // this.signalBus.Fire(new OnRestorePurchaseCompleteSignal(args.purchasedProduct.definition.id));
@@ -253,8 +267,10 @@ namespace ThirdPartyService.ServiceImplementation.UnityIAP.IAPService
                 // this.signalBus.Fire(new OnUnityIAPPurchaseSuccessSignal(args.purchasedProduct) );
             }
 
-            this.onPurchaseComplete?.Invoke(args.purchasedProduct.definition.id);
+            this.onPurchaseComplete?.Invoke(productId);
             this.onPurchaseComplete = null;
+
+            if (isInSessionPurchase) IapPurchaseAnalytics.SendPurchase(this.analyticsServices, productId);
 
             return PurchaseProcessingResult.Complete;
         }
