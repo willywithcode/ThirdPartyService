@@ -2,10 +2,18 @@ namespace ThirdPartyService.ServiceImplementation.IAPService.DummyIAP
 {
     using System;
     using System.Collections.Generic;
+    using ThirdPartyService.Core.Analytics;
     using ThirdPartyService.Core.IAPService;
 
     public class DummyIAPService : IIAPService
     {
+        private readonly IReadOnlyList<IAnalyticsService> analyticsServices;
+
+        public DummyIAPService(IReadOnlyList<IAnalyticsService> analyticsServices = null)
+        {
+            this.analyticsServices = analyticsServices;
+        }
+
         public bool IsInitialized => true;
 
         public void InitIapServices(Dictionary<string, IAPModel> iapPack, string environment = "production")
@@ -15,8 +23,9 @@ namespace ThirdPartyService.ServiceImplementation.IAPService.DummyIAP
 
         public void BuyProductID(string productId, Action<string> onComplete = null, Action<string> onFailed = null)
         {
-            // Simulate a successful purchase
+            // Simulate a successful purchase: grant the reward, then report it.
             onComplete?.Invoke(productId);
+            IapPurchaseAnalytics.SendPurchase(this.analyticsServices, productId);
         }
 
         public string GetPriceById(string productId, string defaultPrice)

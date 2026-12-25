@@ -5,6 +5,7 @@ namespace ThirdPartyService.ServiceImplementation.UnityIAP.IAPService
     using System.Collections.Generic;
     using Cysharp.Threading.Tasks;
     using GameFoundation.Scripts.Patterns.SignalBus;
+    using ThirdPartyService.Core.Analytics;
     using ThirdPartyService.Core.IAPService;
     using Unity.Services.Core;
     using Unity.Services.Core.Environments;
@@ -37,6 +38,7 @@ namespace ThirdPartyService.ServiceImplementation.UnityIAP.IAPService
         private readonly HashSet<string> confirmingOrders = new();
         private readonly HashSet<string> confirmedTransactions = new();
         private readonly SignalBus signalBus;
+        private readonly IReadOnlyList<IAnalyticsService> analyticsServices;
         private readonly List<Action> restoreCallbacks = new();
         private PurchaseRequest                     purchaseRequest;
         private bool                                isConnected;
@@ -51,9 +53,10 @@ namespace ThirdPartyService.ServiceImplementation.UnityIAP.IAPService
 
         public bool IsInitialized => !this.disposed && this.isConnected && this.productsFetched && this.purchasesFetched;
 
-        public UnityIAPV5Service(SignalBus signalBus)
+        public UnityIAPV5Service(SignalBus signalBus, IReadOnlyList<IAnalyticsService> analyticsServices = null)
         {
             this.signalBus = signalBus ?? throw new ArgumentNullException(nameof(signalBus));
+            this.analyticsServices = analyticsServices;
         }
 
         public void InitIapServices(Dictionary<string, IAPModel> iapPack, string environment = "production")
@@ -340,6 +343,10 @@ namespace ThirdPartyService.ServiceImplementation.UnityIAP.IAPService
                 {
                     this.signalBus.Fire(new OnIAPPurchasePendingSignal(productId, transactionId));
                 }
+
+                // The reward has now been granted (via the completion callback or the pending signal);
+                // report the purchase once per transaction, before confirming it with the store.
+                IapPurchaseAnalytics.SendPurchase(this.analyticsServices, productId);
 
                 if (!this.disposed) this.storeController.ConfirmPurchase(order);
             }
