@@ -21,11 +21,12 @@ namespace ThirdPartyService.ServiceImplementation.IAPService.DummyIAP
             // Dummy initialization logic (if any)
         }
 
-        public void BuyProductID(string productId, Action<string> onComplete = null, Action<string> onFailed = null)
+        public void BuyProductID(string productId, Action<string> onComplete = null, Action<string> onFailed = null, string placement = null)
         {
-            // Simulate a successful purchase: grant the reward, then report it.
+            // Simulate a successful purchase: grant the reward, then report it. There is no real store
+            // metadata here, so no price or currency is sent; the caller's placement still carries through.
             onComplete?.Invoke(productId);
-            IapPurchaseAnalytics.SendPurchase(this.analyticsServices, productId);
+            IapPurchaseAnalytics.SendPurchase(this.analyticsServices, productId, placement: placement);
         }
 
         public string GetPriceById(string productId, string defaultPrice)

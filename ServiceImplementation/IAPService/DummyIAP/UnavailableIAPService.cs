@@ -17,7 +17,7 @@ namespace ThirdPartyService.ServiceImplementation.IAPService.DummyIAP
 
         public void InitIapServices(Dictionary<string, IAPModel> iapPack, string environment = "production") { }
 
-        public void BuyProductID(string productId, Action<string> onComplete = null, Action<string> onFailed = null) => onFailed?.Invoke(Reason);
+        public void BuyProductID(string productId, Action<string> onComplete = null, Action<string> onFailed = null, string placement = null) => onFailed?.Invoke(Reason);
 
         public string GetPriceById(string productId, string defaultPrice) => defaultPrice;
 

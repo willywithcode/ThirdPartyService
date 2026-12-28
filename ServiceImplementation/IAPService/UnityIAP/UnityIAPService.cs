@@ -15,6 +15,7 @@ namespace ThirdPartyService.ServiceImplementation.UnityIAP.IAPService
     public class UnityIAPService : IIAPService, IDetailedStoreListener
     {
         private Action<string>               onPurchaseComplete, onPurchaseFailed;
+        private string                       placement;
         private IStoreController             mStoreController;
         private IExtensionProvider           mStoreExtensionProvider;
         private Dictionary<string, IAPModel> iapPacks;
@@ -80,7 +81,7 @@ namespace ThirdPartyService.ServiceImplementation.UnityIAP.IAPService
             };
         }
 
-        public void BuyProductID(string productId, Action<string> onComplete = null, Action<string> onFailed = null)
+        public void BuyProductID(string productId, Action<string> onComplete = null, Action<string> onFailed = null, string placement = null)
         {
             if (this.IsInitialized)
             {
@@ -93,6 +94,9 @@ namespace ThirdPartyService.ServiceImplementation.UnityIAP.IAPService
                     // this.logger.Log($"Purchasing product asychronously: '{product.definition.id}'");
 
                     this.onPurchaseComplete = onComplete;
+                    // Carried to ProcessPurchase so the in-session iap_purchase event reports where the
+                    // player bought; a restore replay has no completion handler and no placement.
+                    this.placement = placement;
                     this.mStoreController.InitiatePurchase(product);
                 }
                 else
@@ -270,7 +274,20 @@ namespace ThirdPartyService.ServiceImplementation.UnityIAP.IAPService
             this.onPurchaseComplete?.Invoke(productId);
             this.onPurchaseComplete = null;
 
-            if (isInSessionPurchase) IapPurchaseAnalytics.SendPurchase(this.analyticsServices, productId);
+            if (isInSessionPurchase)
+            {
+                // Price and currency come from the product's store metadata; placement is where the
+                // caller said the player bought (null here is omitted rather than sent empty).
+                var metadata = args.purchasedProduct.metadata;
+                IapPurchaseAnalytics.SendPurchase(
+                    this.analyticsServices,
+                    productId,
+                    metadata?.localizedPrice ?? 0m,
+                    metadata?.isoCurrencyCode,
+                    this.placement);
+            }
+
+            this.placement = null;
 
             return PurchaseProcessingResult.Complete;
         }

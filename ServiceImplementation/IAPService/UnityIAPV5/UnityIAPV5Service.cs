@@ -26,6 +26,7 @@ namespace ThirdPartyService.ServiceImplementation.UnityIAP.IAPService
         {
             public string ProductId;
             public string TransactionId;
+            public string Placement;
             public Action<string> Complete;
             public Action<string> Failed;
             public bool CompleteInvoked;
@@ -178,7 +179,7 @@ namespace ThirdPartyService.ServiceImplementation.UnityIAP.IAPService
             };
         }
 
-        public void BuyProductID(string productId, Action<string> onComplete = null, Action<string> onFailed = null)
+        public void BuyProductID(string productId, Action<string> onComplete = null, Action<string> onFailed = null, string placement = null)
         {
             if (!this.IsInitialized || string.IsNullOrEmpty(productId))
             {
@@ -203,7 +204,7 @@ namespace ThirdPartyService.ServiceImplementation.UnityIAP.IAPService
                 return;
             }
 
-            this.purchaseRequest = new PurchaseRequest { ProductId = productId, Complete = onComplete, Failed = onFailed };
+            this.purchaseRequest = new PurchaseRequest { ProductId = productId, Complete = onComplete, Failed = onFailed, Placement = placement };
             try
             {
                 this.storeController.PurchaseProduct(product);
@@ -345,8 +346,20 @@ namespace ThirdPartyService.ServiceImplementation.UnityIAP.IAPService
                 }
 
                 // The reward has now been granted (via the completion callback or the pending signal);
-                // report the purchase once per transaction, before confirming it with the store.
-                IapPurchaseAnalytics.SendPurchase(this.analyticsServices, productId);
+                // report the purchase once per transaction, before confirming it with the store. An
+                // in-session buy carries the caller's placement; an order recovered on a fetch has no
+                // matching request, so it is reported as a restored purchase. Price and currency come
+                // from the product's store metadata.
+                var inSessionRequest = this.purchaseRequest != null && this.purchaseRequest.TransactionId == transactionId
+                    ? this.purchaseRequest
+                    : null;
+                var metadata = this.storeController.GetProductById(productId)?.metadata;
+                IapPurchaseAnalytics.SendPurchase(
+                    this.analyticsServices,
+                    productId,
+                    metadata?.localizedPrice ?? 0m,
+                    metadata?.isoCurrencyCode,
+                    inSessionRequest != null ? inSessionRequest.Placement : IapPurchaseAnalytics.RestoredPlacement);
 
                 if (!this.disposed) this.storeController.ConfirmPurchase(order);
             }
