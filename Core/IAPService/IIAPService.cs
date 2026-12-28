@@ -7,7 +7,7 @@ namespace ThirdPartyService.Core.IAPService
     {
         bool        IsInitialized { get; }
         void        InitIapServices(Dictionary<string, IAPModel> iapPack,   string         environment = "production");
-        void        BuyProductID(string                          productId, Action<string> onComplete  = null, Action<string> onFailed = null);
+        void        BuyProductID(string                          productId, Action<string> onComplete  = null, Action<string> onFailed = null, string placement = null);
         string      GetPriceById(string                          productId, string         defaultPrice);
         void        RestorePurchases(Action                      onComplete);
         bool        IsProductOwned(string                        productId);

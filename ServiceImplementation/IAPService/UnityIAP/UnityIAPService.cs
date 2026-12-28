@@ -3,6 +3,7 @@ namespace ThirdPartyService.ServiceImplementation.UnityIAP.IAPService
     #if UNITY_PURCHASING
     using System;
     using System.Collections.Generic;
+    using ThirdPartyService.Core.Analytics;
     using ThirdPartyService.Core.IAPService;
     using Unity.Services.Core;
     using Unity.Services.Core.Environments;
@@ -14,11 +15,19 @@ namespace ThirdPartyService.ServiceImplementation.UnityIAP.IAPService
     public class UnityIAPService : IIAPService, IDetailedStoreListener
     {
         private Action<string>               onPurchaseComplete, onPurchaseFailed;
+        private string                       placement;
         private IStoreController             mStoreController;
         private IExtensionProvider           mStoreExtensionProvider;
         private Dictionary<string, IAPModel> iapPacks;
         private bool                         isInitialized = false;
         public  bool                         IsInitialized => this.isInitialized;
+
+        private readonly IReadOnlyList<IAnalyticsService> analyticsServices;
+
+        public UnityIAPService(IReadOnlyList<IAnalyticsService> analyticsServices = null)
+        {
+            this.analyticsServices = analyticsServices;
+        }
 
         public async void InitIapServices(Dictionary<string, IAPModel> iapPack, string environment = "production")
         {
@@ -72,7 +81,7 @@ namespace ThirdPartyService.ServiceImplementation.UnityIAP.IAPService
             };
         }
 
-        public void BuyProductID(string productId, Action<string> onComplete = null, Action<string> onFailed = null)
+        public void BuyProductID(string productId, Action<string> onComplete = null, Action<string> onFailed = null, string placement = null)
         {
             if (this.IsInitialized)
             {
@@ -85,6 +94,9 @@ namespace ThirdPartyService.ServiceImplementation.UnityIAP.IAPService
                     // this.logger.Log($"Purchasing product asychronously: '{product.definition.id}'");
 
                     this.onPurchaseComplete = onComplete;
+                    // Carried to ProcessPurchase so the in-session iap_purchase event reports where the
+                    // player bought; a restore replay has no completion handler and no placement.
+                    this.placement = placement;
                     this.mStoreController.InitiatePurchase(product);
                 }
                 else
@@ -243,6 +255,12 @@ namespace ThirdPartyService.ServiceImplementation.UnityIAP.IAPService
 
         public PurchaseProcessingResult ProcessPurchase(PurchaseEventArgs args)
         {
+            var productId = args.purchasedProduct.definition.id;
+
+            // A null completion handler marks a restore replay, which grants nothing; a real
+            // in-session purchase has a handler and is what we report once its reward is granted.
+            var isInSessionPurchase = this.onPurchaseComplete != null;
+
             if (this.onPurchaseComplete == null)
             {
                 // this.signalBus.Fire(new OnRestorePurchaseCompleteSignal(args.purchasedProduct.definition.id));
@@ -253,8 +271,27 @@ namespace ThirdPartyService.ServiceImplementation.UnityIAP.IAPService
                 // this.signalBus.Fire(new OnUnityIAPPurchaseSuccessSignal(args.purchasedProduct) );
             }
 
-            this.onPurchaseComplete?.Invoke(args.purchasedProduct.definition.id);
+            this.onPurchaseComplete?.Invoke(productId);
             this.onPurchaseComplete = null;
+
+            if (isInSessionPurchase)
+            {
+                // Price and currency come from the product's store metadata; placement is where the
+                // caller said the player bought (null here is omitted rather than sent empty).
+                var metadata = args.purchasedProduct.metadata;
+                IapPurchaseAnalytics.SendPurchase(
+                    this.analyticsServices,
+                    productId,
+                    metadata?.localizedPrice ?? 0m,
+                    metadata?.isoCurrencyCode,
+                    this.placement);
+
+                // Also report the pack's authored price as revenue.
+                if (this.iapPacks != null && this.iapPacks.TryGetValue(productId, out var purchasedPack))
+                    RevenueAnalytics.Send(this.analyticsServices, RevenueAnalytics.IapType, purchasedPack.DefaultPrice);
+            }
+
+            this.placement = null;
 
             return PurchaseProcessingResult.Complete;
         }

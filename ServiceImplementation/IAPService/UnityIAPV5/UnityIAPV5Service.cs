@@ -5,6 +5,7 @@ namespace ThirdPartyService.ServiceImplementation.UnityIAP.IAPService
     using System.Collections.Generic;
     using Cysharp.Threading.Tasks;
     using GameFoundation.Scripts.Patterns.SignalBus;
+    using ThirdPartyService.Core.Analytics;
     using ThirdPartyService.Core.IAPService;
     using Unity.Services.Core;
     using Unity.Services.Core.Environments;
@@ -25,6 +26,7 @@ namespace ThirdPartyService.ServiceImplementation.UnityIAP.IAPService
         {
             public string ProductId;
             public string TransactionId;
+            public string Placement;
             public Action<string> Complete;
             public Action<string> Failed;
             public bool CompleteInvoked;
@@ -37,6 +39,7 @@ namespace ThirdPartyService.ServiceImplementation.UnityIAP.IAPService
         private readonly HashSet<string> confirmingOrders = new();
         private readonly HashSet<string> confirmedTransactions = new();
         private readonly SignalBus signalBus;
+        private readonly IReadOnlyList<IAnalyticsService> analyticsServices;
         private readonly List<Action> restoreCallbacks = new();
         private PurchaseRequest                     purchaseRequest;
         private bool                                isConnected;
@@ -51,9 +54,10 @@ namespace ThirdPartyService.ServiceImplementation.UnityIAP.IAPService
 
         public bool IsInitialized => !this.disposed && this.isConnected && this.productsFetched && this.purchasesFetched;
 
-        public UnityIAPV5Service(SignalBus signalBus)
+        public UnityIAPV5Service(SignalBus signalBus, IReadOnlyList<IAnalyticsService> analyticsServices = null)
         {
             this.signalBus = signalBus ?? throw new ArgumentNullException(nameof(signalBus));
+            this.analyticsServices = analyticsServices;
         }
 
         public void InitIapServices(Dictionary<string, IAPModel> iapPack, string environment = "production")
@@ -68,7 +72,7 @@ namespace ThirdPartyService.ServiceImplementation.UnityIAP.IAPService
             {
                 if (model == null || string.IsNullOrEmpty(model.Id))
                     throw new ArgumentException("Each IAP product must have an ID.", nameof(iapPack));
-                catalog.Add(model.Id, new IAPModel(model.Id, model.ProductType));
+                catalog.Add(model.Id, new IAPModel(model.Id, model.ProductType, model.DefaultPrice));
             }
 
             this.iapPacks = catalog;
@@ -175,7 +179,7 @@ namespace ThirdPartyService.ServiceImplementation.UnityIAP.IAPService
             };
         }
 
-        public void BuyProductID(string productId, Action<string> onComplete = null, Action<string> onFailed = null)
+        public void BuyProductID(string productId, Action<string> onComplete = null, Action<string> onFailed = null, string placement = null)
         {
             if (!this.IsInitialized || string.IsNullOrEmpty(productId))
             {
@@ -200,7 +204,7 @@ namespace ThirdPartyService.ServiceImplementation.UnityIAP.IAPService
                 return;
             }
 
-            this.purchaseRequest = new PurchaseRequest { ProductId = productId, Complete = onComplete, Failed = onFailed };
+            this.purchaseRequest = new PurchaseRequest { ProductId = productId, Complete = onComplete, Failed = onFailed, Placement = placement };
             try
             {
                 this.storeController.PurchaseProduct(product);
@@ -340,6 +344,27 @@ namespace ThirdPartyService.ServiceImplementation.UnityIAP.IAPService
                 {
                     this.signalBus.Fire(new OnIAPPurchasePendingSignal(productId, transactionId));
                 }
+
+                // The reward has now been granted (via the completion callback or the pending signal);
+                // report the purchase once per transaction, before confirming it with the store. An
+                // in-session buy carries the caller's placement; an order recovered on a fetch has no
+                // matching request, so it is reported as a restored purchase. Price and currency come
+                // from the product's store metadata.
+                var inSessionRequest = this.purchaseRequest != null && this.purchaseRequest.TransactionId == transactionId
+                    ? this.purchaseRequest
+                    : null;
+                var metadata = this.storeController.GetProductById(productId)?.metadata;
+                IapPurchaseAnalytics.SendPurchase(
+                    this.analyticsServices,
+                    productId,
+                    metadata?.localizedPrice ?? 0m,
+                    metadata?.isoCurrencyCode,
+                    inSessionRequest != null ? inSessionRequest.Placement : IapPurchaseAnalytics.RestoredPlacement);
+
+                // Also report the pack's authored price as revenue, for both in-session and recovered
+                // purchases (the catalog price is known even when there is no matching buy request).
+                if (this.iapPacks.TryGetValue(productId, out var purchasedPack))
+                    RevenueAnalytics.Send(this.analyticsServices, RevenueAnalytics.IapType, purchasedPack.DefaultPrice);
 
                 if (!this.disposed) this.storeController.ConfirmPurchase(order);
             }
