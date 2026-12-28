@@ -72,7 +72,7 @@ namespace ThirdPartyService.ServiceImplementation.UnityIAP.IAPService
             {
                 if (model == null || string.IsNullOrEmpty(model.Id))
                     throw new ArgumentException("Each IAP product must have an ID.", nameof(iapPack));
-                catalog.Add(model.Id, new IAPModel(model.Id, model.ProductType));
+                catalog.Add(model.Id, new IAPModel(model.Id, model.ProductType, model.DefaultPrice));
             }
 
             this.iapPacks = catalog;
@@ -360,6 +360,11 @@ namespace ThirdPartyService.ServiceImplementation.UnityIAP.IAPService
                     metadata?.localizedPrice ?? 0m,
                     metadata?.isoCurrencyCode,
                     inSessionRequest != null ? inSessionRequest.Placement : IapPurchaseAnalytics.RestoredPlacement);
+
+                // Also report the pack's authored price as revenue, for both in-session and recovered
+                // purchases (the catalog price is known even when there is no matching buy request).
+                if (this.iapPacks.TryGetValue(productId, out var purchasedPack))
+                    RevenueAnalytics.Send(this.analyticsServices, RevenueAnalytics.IapType, purchasedPack.DefaultPrice);
 
                 if (!this.disposed) this.storeController.ConfirmPurchase(order);
             }

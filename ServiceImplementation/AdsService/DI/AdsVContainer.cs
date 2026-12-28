@@ -4,6 +4,7 @@ namespace ThirdPartyService.ServiceImplementation.AdsService.DI
     using ThirdPartyService.ServiceImplementation.AdsService.Fsn;
     using ThirdPartyService.ServiceImplementation.ConsentService.DI;
     using VContainer;
+    using VContainer.Unity;
     #if MAX
     using ThirdPartyService.ServiceImplementation.AdsService.AppLovin.DI;
     #endif
@@ -24,6 +25,10 @@ namespace ThirdPartyService.ServiceImplementation.AdsService.DI
         {
             builder.RegisterConsent();
             builder.Register<AdsService>(Lifetime.Singleton).AsSelf().AsImplementedInterfaces();
+            // Bridges every provider's ad-revenue signals to the shared "revenue" analytics event.
+            // Always registered: it only listens, so it is harmless where no real ad revenue is paid
+            // (the Editor Dummies), and ready wherever a provider reports revenue.
+            builder.RegisterEntryPoint<AdRevenueAnalyticsBridge>();
             // The Editor gets the Dummies and nothing else, so every ad in the Editor is a fake that
             // is always ready. No mediation SDK serves an ad in the Editor anyway, and a registered
             // real provider would outrank the Dummies and answer "not ready" forever.

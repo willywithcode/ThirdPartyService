@@ -285,6 +285,10 @@ namespace ThirdPartyService.ServiceImplementation.UnityIAP.IAPService
                     metadata?.localizedPrice ?? 0m,
                     metadata?.isoCurrencyCode,
                     this.placement);
+
+                // Also report the pack's authored price as revenue.
+                if (this.iapPacks != null && this.iapPacks.TryGetValue(productId, out var purchasedPack))
+                    RevenueAnalytics.Send(this.analyticsServices, RevenueAnalytics.IapType, purchasedPack.DefaultPrice);
             }
 
             this.placement = null;

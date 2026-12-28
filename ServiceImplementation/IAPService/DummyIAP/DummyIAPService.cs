@@ -8,6 +8,7 @@ namespace ThirdPartyService.ServiceImplementation.IAPService.DummyIAP
     public class DummyIAPService : IIAPService
     {
         private readonly IReadOnlyList<IAnalyticsService> analyticsServices;
+        private Dictionary<string, IAPModel>              iapPacks;
 
         public DummyIAPService(IReadOnlyList<IAnalyticsService> analyticsServices = null)
         {
@@ -18,7 +19,8 @@ namespace ThirdPartyService.ServiceImplementation.IAPService.DummyIAP
 
         public void InitIapServices(Dictionary<string, IAPModel> iapPack, string environment = "production")
         {
-            // Dummy initialization logic (if any)
+            // Keep the catalog so a simulated purchase can report the pack's authored price as revenue.
+            this.iapPacks = iapPack;
         }
 
         public void BuyProductID(string productId, Action<string> onComplete = null, Action<string> onFailed = null, string placement = null)
@@ -27,6 +29,10 @@ namespace ThirdPartyService.ServiceImplementation.IAPService.DummyIAP
             // metadata here, so no price or currency is sent; the caller's placement still carries through.
             onComplete?.Invoke(productId);
             IapPurchaseAnalytics.SendPurchase(this.analyticsServices, productId, placement: placement);
+
+            // Report the pack's authored price as revenue, matching the real backends.
+            if (this.iapPacks != null && this.iapPacks.TryGetValue(productId, out var pack))
+                RevenueAnalytics.Send(this.analyticsServices, RevenueAnalytics.IapType, pack.DefaultPrice);
         }
 
         public string GetPriceById(string productId, string defaultPrice)
